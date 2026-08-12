@@ -1,0 +1,221 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多 Agent 电商推荐系统</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #4f46e5;
+      --primary-dark: #4338ca;
+      --border: #e5e7eb;
+      --success: #16a34a;
+      --error: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+    header h1 { margin: 0 0 8px; font-size: 30px; }
+    header p { margin: 0; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-top: 24px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 14px; }
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 15px;
+      background: #fff;
+    }
+    button {
+      margin-top: 20px;
+      background: var(--primary);
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-dark); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status { margin-top: 18px; font-size: 14px; color: var(--muted); min-height: 22px; }
+    .status.error { color: var(--error); }
+    .status.success { color: var(--success); }
+    .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 18px; }
+    .product-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      background: #fff;
+    }
+    .product-card h3 { margin: 0 0 8px; font-size: 17px; }
+    .badge {
+      display: inline-block;
+      background: #eef2ff;
+      color: var(--primary);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .price { font-size: 20px; font-weight: 700; color: #e11d48; }
+    .copy { margin-top: 12px; padding: 10px 12px; background: #f8fafc; border-radius: 10px; font-size: 14px; color: #334155; }
+    .meta { color: var(--muted); font-size: 13px; margin-top: 6px; }
+    .agents { margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .agent { border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .agent .name { font-weight: 600; }
+    .agent .ok { color: var(--success); font-size: 13px; }
+    .agent .fail { color: var(--error); font-size: 13px; }
+    .agent .latency { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>多 Agent 电商推荐系统</h1>
+      <p>用户画像 · 商品推荐 · 营销文案 · 库存决策，四个 Agent 协同工作</p>
+    </header>
+
+    <section class="panel">
+      <h2>获取个性化推荐</h2>
+      <div class="form-grid">
+        <div>
+          <label for="user_id">用户 ID</label>
+          <input id="user_id" value="u_test_001" />
+        </div>
+        <div>
+          <label for="scene">场景</label>
+          <select id="scene">
+            <option value="homepage">首页</option>
+            <option value="detail">商品详情页</option>
+            <option value="cart">购物车</option>
+            <option value="search">搜索</option>
+          </select>
+        </div>
+        <div>
+          <label for="num_items">推荐数量</label>
+          <input id="num_items" type="number" min="1" max="20" value="5" />
+        </div>
+      </div>
+      <button id="submit" onclick="recommend()">开始推荐</button>
+      <div class="status" id="status"></div>
+    </section>
+
+    <section class="panel" id="resultPanel" style="display: none;">
+      <h2>推荐结果</h2>
+      <div id="summary" class="meta"></div>
+      <div class="products" id="products"></div>
+      <h2>Agent 执行状态</h2>
+      <div class="agents" id="agents"></div>
+    </section>
+  </div>
+
+  <script>
+    async function recommend() {
+      const user_id = document.getElementById('user_id').value.trim();
+      const scene = document.getElementById('scene').value;
+      const num_items = parseInt(document.getElementById('num_items').value, 10);
+      const status = document.getElementById('status');
+      const button = document.getElementById('submit');
+      const resultPanel = document.getElementById('resultPanel');
+
+      status.className = 'status';
+      status.textContent = '请求处理中，四个 Agent 正在协同工作…';
+      button.disabled = true;
+      resultPanel.style.display = 'none';
+
+      try {
+        const response = await fetch('/api/v1/recommend', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id, scene, num_items })
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || `HTTP ${response.status}`);
+        }
+
+        status.className = 'status success';
+        status.textContent = `推荐成功，实验组 ${data.experiment_group}，总耗时 ${data.total_latency_ms.toFixed(1)} ms`;
+        renderResult(data);
+      } catch (error) {
+        status.className = 'status error';
+        status.textContent = `请求失败：${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function renderResult(data) {
+      const resultPanel = document.getElementById('resultPanel');
+      resultPanel.style.display = 'block';
+
+      document.getElementById('summary').textContent =
+        `商品 ${data.products.length} 个 · 文案 ${data.marketing_copies.length} 条 · 实验组 ${data.experiment_group} · 总耗时 ${data.total_latency_ms.toFixed(1)} ms`;
+
+      const productMap = {};
+      data.marketing_copies.forEach(item => { productMap[item.product_id] = item.copy; });
+
+      const productsEl = document.getElementById('products');
+      productsEl.innerHTML = '';
+      data.products.forEach(product => {
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        card.innerHTML = `
+          <span class="badge">${escapeHtml(product.category)}</span>
+          <h3>${escapeHtml(product.name)}</h3>
+          <div class="price">¥${product.price.toFixed(2)}</div>
+          <div class="meta">${escapeHtml(product.brand || '')} · 库存 ${product.stock}</div>
+          ${productMap[product.product_id] ? `<div class="copy">${escapeHtml(productMap[product.product_id])}</div>` : ''}
+        `;
+        productsEl.appendChild(card);
+      });
+
+      const agentsEl = document.getElementById('agents');
+      agentsEl.innerHTML = '';
+      Object.entries(data.agent_results).forEach(([name, result]) => {
+        const div = document.createElement('div');
+        div.className = 'agent';
+        div.innerHTML = `
+          <div class="name">${escapeHtml(name)}</div>
+          <div class="${result.success ? 'ok' : 'fail'}">${result.success ? '成功' : '失败'}</div>
+          <div class="latency">${result.latency_ms.toFixed(1)} ms</div>
+        `;
+        agentsEl.appendChild(div);
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+      });
+    }
+  </script>
+</body>
+</html>
